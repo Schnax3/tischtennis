@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Tischtennis Scoreboard</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:system-ui,sans-serif;background:#111;color:#fff;min-height:100vh}
+#board{display:grid;grid-template-columns:1fr 1fr;height:72vh;height:72dvh}
+.side{display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:12px 8px;cursor:pointer;user-select:none;touch-action:manipulation;min-width:0}
+#s0{background:#1557b0}#s1{background:#b3261e}
+input{width:100%;background:rgba(0,0,0,.25);border:0;border-radius:8px;color:#fff;font-size:1.4rem;text-align:center;padding:10px}
+input::placeholder{color:#ddd}
+.pts{font-size:min(28vw,42vh);font-weight:800;line-height:1;font-variant-numeric:tabular-nums}
+.sets{font-size:1.2rem}
+.serve{font-size:1rem;height:1.4em}
+.bar{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;padding:10px}
+button,select{font-size:1rem;padding:10px 14px;border:0;border-radius:8px;background:#333;color:#fff}
+#msg{text-align:center;font-size:1.2rem;min-height:1.6em}
+#history{max-width:600px;margin:0 auto;padding:12px}
+#history li{list-style:none;background:#222;border-radius:8px;padding:10px;margin-top:8px}
+small{color:#aaa}
+</style>
+</head>
+<body>
+<div id="board">
+  <div class="side" id="s0"><input id="n0" placeholder="Name 1" maxlength="20"><div class="pts" id="p0">0</div><div><div class="sets" id="g0"></div><div class="serve" id="a0"></div></div></div>
+  <div class="side" id="s1"><input id="n1" placeholder="Name 2" maxlength="20"><div class="pts" id="p1">0</div><div><div class="sets" id="g1"></div><div class="serve" id="a1"></div></div></div>
+</div>
+<div id="msg"></div>
+<div class="bar">
+  <button id="undo">↩ Rückgängig</button>
+  <button id="swap">⇄ Seiten tauschen</button>
+  <button id="first">🏓 Erster Aufschlag</button>
+  <select id="best"><option value="1">1 Satz</option><option value="3">Best of 3</option><option value="5" selected>Best of 5</option><option value="7">Best of 7</option></select>
+  <button id="new">Neues Spiel</button>
+</div>
+<div id="history"><h2>Gespeicherte Ergebnisse</h2><ul id="list"></ul><div class="bar"><button id="clear">Verlauf löschen</button></div></div>
+<script>
+const $ = id => document.getElementById(id);
+const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
+const store = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
+const fresh = (names = ['', ''], best = 5) => ({names, best, pts:[0,0], sets:[0,0], done:[], start:0, left:0, over:false, id:Date.now()});
+let s = load('tt-state', fresh()), undo = load('tt-undo', []), history_ = load('tt-history', []);
+const name = i => s.names[i].trim() || 'Name ' + (i + 1);
+
+function server() {
+  const [a, b] = s.pts, total = a + b;
+  const turn = a >= 10 && b >= 10 ? total - 20 + 10 : Math.floor(total / 2);
+  return (s.start + s.done.length + turn) % 2;
+}
+function snapshot() { undo.push(JSON.stringify(s)); if (undo.length > 500) undo.shift(); }
+function point(i) {
+  if (s.over) return;
+  snapshot();
+  s.pts[i]++;
+  if (s.pts[i] >= 11 && s.pts[i] - s.pts[1-i] >= 2) {
+    s.done.push([...s.pts]);
+    s.sets[i]++;
+    s.pts = [0,0];
+    if (s.sets[i] > s.best / 2) {
+      s.over = true;
+      history_.unshift({id:s.id, date:new Date().toLocaleString('de-DE'), names:[name(0), name(1)], sets:[...s.sets], done:s.done.map(x => [...x])});
+      store('tt-history', history_);
+    }
+  }
+  render();
+}
+function render() {
+  // left = welcher Spieler links angezeigt wird
+  for (let side = 0; side < 2; side++) {
+    const i = side ? 1 - s.left : s.left;
+    if (document.activeElement !== $('n' + side)) $('n' + side).value = s.names[i];
+    $('n' + side).placeholder = 'Name ' + (i + 1);
+    $('s' + side).style.background = i ? '#b3261e' : '#1557b0';
+    $('p' + side).textContent = s.over ? s.sets[i] : s.pts[i];
+    $('g' + side).textContent = 'Sätze: ' + s.sets[i];
+    $('a' + side).textContent = !s.over && server() === i ? '🏓 Aufschlag' : '';
+  }
+  $('best').value = s.best;
+  const w = s.sets[0] > s.sets[1] ? 0 : 1;
+  $('msg').textContent = s.over ? '🏆 ' + name(w) + ' gewinnt! Gespeichert.' : s.done.map(x => x.join(':')).join('  |  ');
+  $('list').replaceChildren(...history_.map(m => {
+    const li = document.createElement('li'), t = document.createElement('div'), d = document.createElement('small');
+    t.textContent = `${m.names[0]} ${m.sets[0]} : ${m.sets[1]} ${m.names[1]}`;
+    d.textContent = `${m.date} · ${m.done.map(x => x.join(':')).join(', ')}`;
+    li.append(t, d);
+    return li;
+  }));
+  store('tt-state', s);
+  store('tt-undo', undo);
+}
+for (let side = 0; side < 2; side++) {
+  $('s' + side).onclick = e => { if (e.target.tagName !== 'INPUT') point(side ? 1 - s.left : s.left); };
+  $('n' + side).oninput = e => { s.names[side ? 1 - s.left : s.left] = e.target.value; render(); };
+}
+$('undo').onclick = () => {
+  if (!undo.length) return;
+  const names = s.names, wasOver = s.over, id = s.id;
+  s = JSON.parse(undo.pop());
+  s.names = names;
+  if (wasOver) { history_ = history_.filter(m => m.id !== id); store('tt-history', history_); }
+  render();
+};
+$('swap').onclick = () => { s.left = 1 - s.left; render(); };
+$('first').onclick = () => { s.start = 1 - s.start; render(); };
+$('best').onchange = e => {
+  if (s.done.length || s.pts[0] || s.pts[1]) { alert('Format nur vor Spielbeginn änderbar.'); }
+  else s.best = +e.target.value;
+  render();
+};
+$('new').onclick = () => {
+  if (!s.over && (s.done.length || s.pts[0] || s.pts[1]) && !confirm('Laufendes Spiel verwerfen?')) return;
+  const left = s.left;
+  s = fresh(s.names, s.best); s.left = left; undo = []; render();
+};
+$('clear').onclick = () => { if (confirm('Alle Ergebnisse löschen?')) { history_ = []; store('tt-history', history_); render(); } };
+render();
+</script>
+</body>
+</html>
