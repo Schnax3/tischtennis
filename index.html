@@ -3,16 +3,19 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
 <title>Tischtennis Scoreboard</title>
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
 body{font-family:system-ui,sans-serif;background:#111;color:#fff;min-height:100vh}
-#board{display:grid;grid-template-columns:1fr 1fr;height:72vh;height:72dvh}
-.side{display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:12px 8px;cursor:pointer;user-select:none;touch-action:manipulation;min-width:0}
+#game{display:flex;flex-direction:column;height:100vh;height:100dvh;background:#111;padding-bottom:env(safe-area-inset-bottom)}
+#board{display:grid;grid-template-columns:1fr 1fr;flex:1;min-height:0}
+.side{display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:8px;container-type:size;cursor:pointer;user-select:none;touch-action:manipulation;min-width:0}
 #s0{background:#1557b0}#s1{background:#b3261e}
 input{width:100%;background:rgba(0,0,0,.25);border:0;border-radius:8px;color:#fff;font-size:1.4rem;text-align:center;padding:10px}
 input::placeholder{color:#ddd}
-.pts{font-size:min(28vw,42vh);font-weight:800;line-height:1;font-variant-numeric:tabular-nums}
+.pts{flex:1;display:flex;align-items:center;font-size:min(75cqw,62cqh);font-weight:800;line-height:1;font-variant-numeric:tabular-nums}
 .sets{font-size:1.2rem}
 .serve{font-size:1rem;height:1.4em}
 .bar{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;padding:10px}
@@ -21,20 +24,35 @@ button,select{font-size:1rem;padding:10px 14px;border:0;border-radius:8px;backgr
 #history{max-width:600px;margin:0 auto;padding:12px}
 #history li{list-style:none;background:#222;border-radius:8px;padding:10px;margin-top:8px}
 small{color:#aaa}
+.info{display:flex;gap:16px;align-items:center;justify-content:center}
+#game .bar{flex-wrap:nowrap;overflow-x:auto;justify-content:safe center;padding:6px;gap:6px}
+#game button,#game select{flex:none;font-size:.95rem;padding:8px 12px}
+@media (orientation:landscape) and (max-height:500px){
+  .side{padding:4px max(8px,env(safe-area-inset-left))}
+  input{font-size:1.1rem;padding:5px;max-width:70%}
+  .pts{font-size:min(70cqw,68cqh)}
+  .sets,.serve{font-size:.95rem}
+  #msg{font-size:.9rem;min-height:1.3em}
+  #game .bar{padding:3px}
+  #game button,#game select{font-size:.8rem;padding:6px 10px}
+}
 </style>
 </head>
 <body>
+<div id="game">
 <div id="board">
-  <div class="side" id="s0"><input id="n0" placeholder="Name 1" maxlength="20"><div class="pts" id="p0">0</div><div><div class="sets" id="g0"></div><div class="serve" id="a0"></div></div></div>
-  <div class="side" id="s1"><input id="n1" placeholder="Name 2" maxlength="20"><div class="pts" id="p1">0</div><div><div class="sets" id="g1"></div><div class="serve" id="a1"></div></div></div>
+  <div class="side" id="s0"><input id="n0" placeholder="Name 1" maxlength="20"><div class="pts" id="p0">0</div><div class="info"><div class="sets" id="g0"></div><div class="serve" id="a0"></div></div></div>
+  <div class="side" id="s1"><input id="n1" placeholder="Name 2" maxlength="20"><div class="pts" id="p1">0</div><div class="info"><div class="sets" id="g1"></div><div class="serve" id="a1"></div></div></div>
 </div>
 <div id="msg"></div>
 <div class="bar">
+  <button id="full">⛶ Vollbild</button>
   <button id="undo">↩ Rückgängig</button>
   <button id="swap">⇄ Seiten tauschen</button>
   <button id="first">🏓 Erster Aufschlag</button>
   <select id="best"><option value="1">1 Satz</option><option value="3">Best of 3</option><option value="5" selected>Best of 5</option><option value="7">Best of 7</option></select>
   <button id="new">Neues Spiel</button>
+</div>
 </div>
 <div id="history"><h2>Gespeicherte Ergebnisse</h2><ul id="list"></ul><div class="bar"><button id="clear">Verlauf löschen</button></div></div>
 <script>
@@ -95,6 +113,13 @@ for (let side = 0; side < 2; side++) {
   $('s' + side).onclick = e => { if (e.target.tagName !== 'INPUT') point(side ? 1 - s.left : s.left); };
   $('n' + side).oninput = e => { s.names[side ? 1 - s.left : s.left] = e.target.value; render(); };
 }
+$('full').onclick = async () => {
+  const d = document, el = d.documentElement;
+  if (d.fullscreenElement || d.webkitFullscreenElement) return (d.exitFullscreen || d.webkitExitFullscreen).call(d);
+  const req = el.requestFullscreen || el.webkitRequestFullscreen;
+  if (!req) return alert('Dieser Browser kann kein Vollbild. Am iPhone: Teilen → „Zum Home-Bildschirm“.');
+  try { await req.call(el); await screen.orientation?.lock?.('landscape'); } catch {}
+};
 $('undo').onclick = () => {
   if (!undo.length) return;
   const names = s.names, wasOver = s.over, id = s.id;
