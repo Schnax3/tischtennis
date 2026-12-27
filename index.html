@@ -120,6 +120,15 @@ $('full').onclick = async () => {
   if (!req) return alert('Dieser Browser kann kein Vollbild. Am iPhone: Teilen → „Zum Home-Bildschirm“.');
   try { await req.call(el); await screen.orientation?.lock?.('landscape'); } catch {}
 };
+// Bildschirm anlassen (Wake Lock)
+let lock = null;
+async function keepAwake() {
+  if (lock && !lock.released) return;
+  try { lock = await navigator.wakeLock?.request('screen'); } catch {}
+}
+keepAwake();
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') keepAwake(); });
+document.addEventListener('click', keepAwake);
 $('undo').onclick = () => {
   if (!undo.length) return;
   const names = s.names, wasOver = s.over, id = s.id;
